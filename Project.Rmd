@@ -1,0 +1,166 @@
+---
+output: 
+   bookdown::pdf_document2:
+       keep_tex: true
+       fig_caption: true
+       fontsize: 11pt
+       df_print: kable
+       latex_engine: pdflatex
+       template: svm-latex-ms.tex
+       citation_package: natbib
+       bibliography: references.bib
+       includes:
+         in_header: preamble.tex
+       biblio-style: apalike
+       link-citations: true
+       extra_dependencies: subfig
+       toc: false
+title: "Assessing the peformance of UK healthcare compared to other OECD countries"
+subtitle: "220138914"
+abstract: "Compared to OECD average life expectancy, the Uk is overpeforming with an extra year on average holding all else constant. This is a contradiction the claims made by the health secetary. The UK is also above trend with a larger health expenditure per person than the average OECD country as well. As well as expenditure there are other factors affecting life expectancy such as alcohol, obesity and tobacco, throuhout the report we make a linear model try to estimate and understand the statistical significance of these variables. "
+geometry: pdftex, scale=0.85
+fontsize: 10pt
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, tidy=TRUE, message=FALSE, warning=FALSE)
+options(knitr.kable.NA = '')
+library(tidyverse)
+library(kableExtra)
+suppressMessages(library(stargazer))
+load("~/Documents/R/Project/MAS2010.RData")
+attach(who)
+library(cowplot)
+library(patchwork)
+library(gridExtra)
+library(gtsummary)
+library(showtext)
+library(ggfortify)
+font_add_google("Montserrat Alternates", "montse")
+
+knitr::opts_chunk$set(echo = FALSE, tidy=TRUE,fig.align='center',
+                 external=TRUE,
+                 echo=FALSE,
+                 warning=FALSE,
+                 fig.pos='H',
+                 tab.pos='H')
+
+```
+
+# Background {#background}
+
+In 2011, The UK government introduce major change to the NHS by implementing The Health and Social Care Bill. Justifying this change, Health Seceraty Andrew Lansley stated that "we don’t get the results we should compared with other European countries". In response to this claim, this report investigates the performance of the UK healthcare system in 2011 using life expectancy as the main indicator for the countries healthcare performance. The data used is from the WHO Global Health Observatory, covering 32 OECD countries, excluding Luxembourg, and is what we will be comparing against the UK.
+
+As shown below in Figure \@ref(fig:xypot) there is a clear positive trend between health expenditure and life expectancy which implies greater health expenditure increases life expectancy within a country.The UK lies close to the trend and is positioned around the middle in both life expectancy and health expenditure. This suggests that the UK is consistent with the overall trend. 
+
+```{r xypot, fig.align='center', out.width="85%", fig.height=3, fig.cap="UK life expectancy positioned around the OECD average. Visually contradicts Lansley's claim, UK appears to achieve average life expectancy to other OECD countries."}
+who |> ggplot(aes(x=expenditure, y=life, label=country))  + geom_point() + geom_text(aes(label = ifelse(country =="United Kingdom", "UK", "")), hjust = -0.1) + geom_smooth(method = "lm", se = FALSE, colour = "orange") + labs(title = " Health Expenditure v Life Expectancy (2011)", x = " Health Expenditure (PPP $)", y = "Life Expectancy (Years)")  +
+  theme_minimal(base_size = 14) +
+  theme(axis.line = element_line(linewidth = 0.5, colour = "black", linetype=1), legend.position = "top")
+```
+
+ Table \@ref(tab:eda) provides a quantical comparison by summarising the average life expectancy and expenditure in other OECD countries and comparing them to the UK. The UK's life expectancy is 80 whilst the other OECD countries are 79. The UK has a life expectancy above the average OECD country and also a slightly above average health expenditure. This quantitatively confirms figure \@ref(fig:xypot) that the UK is not underpeforming compared to OECD nations but actually slightly overpeforming, contradicting Andrew Lansley's claim.
+
+```{r eda, results='asis'}
+
+
+who_comp <- who %>%
+  mutate(group = ifelse(country == "United Kingdom", "UK", "Other OECD"))
+
+who_comp |>
+  select(group, life, expenditure) |>
+  tbl_summary(
+    by = group,
+    type = all_continuous() ~ "continuous2",
+    statistic = all_continuous() ~ c("{mean}", "({min}, {max})"),
+    label = list(
+      life = "Life Expectancy (Years)",
+      expenditure = "Expenditure (PPP $)"
+    )
+  ) |>
+  bold_labels() |>
+  modify_header(label ~ "**Variable**") |>
+  as_kable_extra(format = "latex", booktabs = TRUE,
+                 caption = "Comparison of the United Kingdom vs Other OECD Countries") |>
+  kable_styling(latex_options = "hold_position")
+
+
+
+
+```
+
+
+
+# Modelling {#models}
+
+Figure \@ref(fig:xypot) shows that there is a correlation between health expenditure and life expectancy. We assume there exists other factors that correlate and can affect life expectancy so we can make a linear regression including these variables 
+
+Let $y_i$ denote the life expectancy in years and $x_{1i}$ the health expenditure per person (PPP- adjusted),  $x_{2i}$  the alcohol consumption (litres per adult), $x_{3i}$ the percentage of tobacco user among adults , $x_{4i}$ the percentage of adults classified as obese, with $i=1, \dots, 31$.  We assume a multiple linear regression model of the form;
+\[y_i = \beta_0 + \beta_1 x_{1i}  + \beta_2 x_{2i} + \beta_3 x_{3i} + \beta_4 x_{4i} + \varepsilon_i,
+\] 
+where $\beta_0$ is the intercept and $\beta_1,_2,_3,_4$ are the slope coefficients. $\varepsilon_i$ is the error term assumed to have a normal distribution: $\varepsilon_i \thicksim \nor[\varepsilon_i]0{\sigma^2}$. Other assumptions are linearity, independence, homoskedasticity and no multicollinearity. These assumptions were checked using plots shown in Figure \@ref(fig:plot). There were no signs of these assumptions being violated
+
+As we can see from Figure \@ref(fig:xypot) health expenditure affects life expectancy. To check that the other variables within the model are statistically significant we test the model by comparing it with a reduced model. 
+
+$M_0:y_i = \beta_0 +  \beta_1 x_{1i} + \varepsilon_i$
+
+$M_1:y_i = \beta_0 + \beta_1 x_1i  + \beta_2 x_{2i} + \beta_3 x_{3i} + \beta_4 x_{4i} + \varepsilon_i$
+
+By conducting an ANOVA test in Table \@ref(tab:anova) we can see that the p-value is 0.01541 and can conclude that we reject the null model at the 5% significance level in favor of the fitted $M_1$ model.
+
+```{r regpen, results='hide'}
+who.lr <- lm(life ~ expenditure + alcohol + tobacco + obesity, data=who)
+who.lre <- lm(life ~ expenditure, data=who)
+anova(who.lre, who.lr)
+
+anova_results <- anova(who.lre, who.lr)
+kable(anova_results, caption = "ANOVA test between $M_0$ and $M_1$ models.")
+
+```
+
+```{r anova}
+anova_results <- anova(who.lre, who.lr)
+kable(anova_results, caption = "ANOVA test between $M_0$ and $M_1$ models.")
+```
+
+
+# Results {#results}
+
+Table \@ref(tab:one) gives us estimations of the coefficients and the significance levels. It states that the intercept is 83.661 at the 1% level meaning without any of the other variable in play a person in the OECD will has a life expectancy of 83.661 on average. Obesity are negatively impacts life expectancy with a coefficient of -0.125 at the 5% significance level, this means for each percentage point increase in a countries obesity rate will cause the expected life expectancy to decrease by 0.125. Alcohol also has a negative effect but at a higher coefficient where for each additional litre of pure alcohol consumer per adult yearly causes life expectancy to decrease by 0.256. This is significant at the 10% only so is a less relaible estimate than obesity. Tobacco causes a decrease in life expectancy but it is not statistically significant as its p-value > 0.1. The only positive variable is health expenditure where for every additional dollar (PPP adjusted) spent on healthcare per person their life expectancy increases by 0.001. This implies that a $1000 increase in per-person expenditure would increase life expectancy by 1 year holding all factors constant 
+
+The $R^2$ is 0.5 meaning 50% of the variation in life expectancy is explained by the independent variables. This means there is a lot more that effects life expectancy which is not included within the regression 
+
+```{r tabex , results='asis'}
+stargazer(who.lr, header=FALSE, summary=FALSE, title=" Estimated Regression of Life Expectancy ", dep.var.labels = "Life Expectancy", 
+          covariate.labels = c("Intercept","Expenditure","Alcohol","Tobacco","Obesity"),
+          ci=TRUE, ci.level=0.90, single.row=TRUE, align=TRUE,
+          label="tab:one", table.placement = "H", intercept.bottom=FALSE)
+
+```
+
+
+In Figure \@ref(fig:plot), As the standardized residuals lie closely to the line on the Q-Q plot there is no evidence against normality. In the Scale-Location and Residuals v Fitted there is no clear pattern which provides evidence that there is normality and constant variance.
+```{r plot, fig.align='center', fig.cap="Plots to check for normality, homoskedaticity and constant variance", out.width="95%",fig.height=3.7, fig.pos = "H"}
+autoplot(who.lr, which = c(1,2,4,3),
+         label.hjust = 1.25, label.alpha = 0.75) + 
+  theme_minimal(base_size = 12) +
+  theme(axis.line = element_line(linewidth = 1, colour = "black", linetype=1))
+```
+
+# Conclusions {#conclusions}
+
+This analysis disproved Andrew Lansley's claim was incorrect and that the UK healthcare performance is actually above average compared to the average OECD country. The final model explains 50% of the variation in life expectancy with health expenditure having a positive impact whilst alcohol, obesity and tobacco having negative impacts. The final model with estimated coefficients is displayed in \eqref{eq: reg}, where EX stands for expenditure, OB for obesity, AL for alcohol and TB for tobacco.
+
+```{r}
+library(equatiomatic)
+extract_eq(who.lr, use_coefs = T, coef_digits = 5, se_subscripts = T, wrap = T, 
+           terms_per_line = 2, label="reg",
+            swap_var_names = c("expenditure" = "EX", "obesity" = "OB", "alcohol" = "AL", "tobacco" = "TB"))
+```
+
+Some limits to this project was that there was only four variables within the cross-sectional data-set which could only help explain half of the variation in life expectancy where there is other factors such as pollution levels which is correlated to life expectancy but was unobservant. Only cross-sectional data was used which limited the chance to draw conclusions over time periods.
+
+This project could be moved forward by gaining access to longitudinal data across multiple years where you can assess trends throughout time and if there was more variables to work with to see if they explained and of the variation in life expectancy.
+
+\bibliographystyle{apalike}
+\bibliography{References}
